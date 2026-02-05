@@ -1,0 +1,94 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Users - only self-access
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Spotify integrations - only owner
+    match /users/{uid}/integrations/spotify {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Rooms collection
+    match /rooms/{roomId} {
+      // Anyone authenticated can read rooms
+      allow read: if request.auth != null;
+      
+      // Anyone authenticated can create a room
+      allow create: if request.auth != null;
+      
+      // Only host can update room settings
+      allow update: if request.auth != null && 
+        resource.data.hostUid == request.auth.uid &&
+        request.resource.data.hostUid == resource.data.hostUid; // Prevent changing host
+
+      // Subcollections
+      
+      // Members - members can read, self can join/leave
+      match /members/{uid} {
+        allow read: if request.auth != null;
+        
+        // Allow joining if room is not locked
+        allow create: if request.auth != null && 
+          request.auth.uid == uid &&
+          get(/databases/$(database)/documents/rooms/$(roomId)).data.status != 'locked';
+        
+        // Allow updating own presence
+        allow update: if request.auth != null && 
+          request.auth.uid == uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['presence', 'lastActiveAt', 'spotifyConnected']);
+        
+        // Allow leaving (self-delete)
+        allow delete: if request.auth != null && request.auth.uid == uid;
+      }
+
+      // Proposals - members can read and create
+      match /proposals/{proposalId} {
+        allow read: if request.auth != null &&
+          exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
+        
+        // Can create if room is not locked
+        allow create: if request.auth != null && 
+          request.auth.uid == request.resource.data.proposedByUid &&
+          get(/databases/$(database)/documents/rooms/$(roomId)).data.status != 'locked';
+        
+        // Can update voteCount or status (host only for status)
+        allow update: if request.auth != null && (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['voteCount']) ||
+          (get(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid == request.auth.uid &&
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+        
+        // Can delete own proposal or host can delete any
+        allow delete: if request.auth != null && (
+          resource.data.proposedByUid == request.auth.uid ||
+          get(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid == request.auth.uid
+        );
+      }
+
+      // Votes - members can vote
+      match /votes/{voteId} {
+        allow read: if request.auth != null;
+        
+        // Vote ID format: {proposalId}_{uid}
+        allow create: if request.auth != null && 
+          request.auth.uid == request.resource.data.uid &&
+          voteId == request.resource.data.proposalId + '_' + request.auth.uid;
+        
+        allow update: if request.auth != null && 
+          request.auth.uid == resource.data.uid;
+        
+        allow delete: if request.auth != null && 
+          request.auth.uid == resource.data.uid;
+      }
+
+      // Events - read-only for members, server-only writes
+      match /events/{eventId} {
+        allow read: if request.auth != null;
+        allow write: if false; // Server-only via Cloud Functions
+      }
+    }
+  }
+}

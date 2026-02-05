@@ -1,0 +1,18 @@
+{
+  "name": "party-playlists",
+  "private": true,
+  "packageManager": "pnpm@8.15.0",
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "emulators": "firebase emulators:start --project party-playlists-dev",
+    "deploy:functions": "firebase deploy --only functions",
+    "deploy:rules": "firebase deploy --only firestore:rules"
+  },
+  "devDependencies": {
+    "turbo": "^2.0.0",
+    "firebase-tools": "^15.5.1"
+  }
+}

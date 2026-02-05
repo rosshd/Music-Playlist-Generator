@@ -1,0 +1,1 @@
+export { onVoteWrite, onProposalApproved, onMemberActivity } from './triggers/voteAggregation';
